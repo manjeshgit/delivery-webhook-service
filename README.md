@@ -118,3 +118,39 @@ If Slack fails, retry happens and failure is stored in DB.
 ## Unit Test
 
 Basic idempotency test added.
+
+## Overview 
+
+## Queue and Worker Design (BullMQ)
+
+I used BullMQ (Redis-based queue) to handle webhook processing asynchronously.
+
+### Why this is required
+
+The courier API expects a response within 3 seconds. If the webhook takes longer, it retries the request, which can lead to duplicate processing.
+
+To avoid this, I designed the system so that:
+
+- The webhook controller only validates input and pushes the job to the queue
+- It responds immediately with HTTP 200
+- All heavy processing happens in the worker
+
+### How it works
+
+1. Webhook request comes to the controller
+2. Controller pushes the job to BullMQ queue
+3. Worker (running as a separate process) listens to the queue
+4. Worker processes the job:
+   - Applies idempotency check
+   - Updates database
+   - Publishes Redis event
+   - Sends client notification
+   - Sends Slack alert if required
+
+### Benefits
+
+- Fast webhook response (prevents retries)
+- Handles burst traffic using queue
+- Retry mechanism for failures
+- Improves reliability and scalability
+- Decouples API layer from processing layer
